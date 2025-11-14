@@ -285,9 +285,102 @@ static void RenderTabFormatEnhanced(IReadOnlyList<DetectedNote> notes, Tempo? te
         return;
     }
 
-    var renderer = new TabRenderer(Tuning.Standard);
-    var tab = renderer.RenderEnhanced(notes, tempo, timeSignature);
-    Console.WriteLine(tab);
+    var sb = new System.Text.StringBuilder();
+
+    // Add header
+    if (tempo.HasValue || timeSignature != default)
+    {
+        var parts = new List<string>();
+        if (timeSignature != default)
+        {
+            parts.Add($"Time Signature: {timeSignature}");
+        }
+        if (tempo.HasValue)
+        {
+            parts.Add($"Tempo: {tempo.Value.Bpm:F0} BPM");
+        }
+        parts.Add($"Tuning: EADGBE");
+        sb.AppendLine(string.Join(" | ", parts));
+        sb.AppendLine();
+    }
+
+    // Group notes by measure
+    var measureGroups = notes.GroupBy(n => n.Measure ?? 1)
+                             .OrderBy(g => g.Key)
+                             .Select(g => (measureNum: g.Key, notes: g.ToList()))
+                             .ToList();
+
+    var stringNames = new[] { "e", "B", "G", "D", "A", "E" };
+
+    foreach (var (measureNum, measureNotes) in measureGroups)
+    {
+        // Measure number line
+        sb.AppendLine($"Measure {measureNum}:");
+
+        // Initialize lines for each string
+        var lines = new List<System.Text.StringBuilder>();
+        for (int i = 0; i < 6; i++)
+        {
+            var line = new System.Text.StringBuilder();
+            line.Append(stringNames[i]);
+            line.Append('|');
+            lines.Add(line);
+        }
+
+        // Add beat markers line
+        var beatLine = new System.Text.StringBuilder("  ");
+
+        // Render notes in this measure
+        int currentBeat = 1;
+        foreach (var note in measureNotes)
+        {
+            // Update current beat
+            if (note.Beat.HasValue)
+            {
+                currentBeat = note.Beat.Value;
+            }
+
+            // Calculate spacing based on note duration
+            int spacing = GetSpacingForDuration(note.QuantizedDuration);
+
+            // Add beat number
+            beatLine.Append(currentBeat.ToString().PadRight(spacing));
+
+            // Add note to appropriate string
+            for (int i = 0; i < 6; i++)
+            {
+                if (i == note.StringIndex)
+                {
+                    var fretStr = note.Fret.ToString();
+                    lines[i].Append(fretStr);
+                    lines[i].Append(new string('-', spacing - fretStr.Length));
+                }
+                else
+                {
+                    lines[i].Append(new string('-', spacing));
+                }
+            }
+        }
+
+        // Close measure
+        foreach (var line in lines)
+        {
+            line.Append('|');
+        }
+
+        // Output beat markers
+        sb.AppendLine(beatLine.ToString());
+
+        // Output string lines
+        foreach (var line in lines)
+        {
+            sb.AppendLine(line.ToString());
+        }
+
+        sb.AppendLine();
+    }
+
+    Console.WriteLine(sb.ToString());
 }
 
 static void RenderChordsFormat(IReadOnlyList<DetectedChord> chords, bool showQuantized)
@@ -402,7 +495,139 @@ static void RenderChordTabFormatEnhanced(IReadOnlyList<DetectedChord> chords, Te
         return;
     }
 
-    var renderer = new TabRenderer(Tuning.Standard);
-    var tab = renderer.RenderChordsEnhanced(chords, tempo, timeSignature);
-    Console.WriteLine(tab);
+    var sb = new System.Text.StringBuilder();
+
+    // Add header
+    if (tempo.HasValue || timeSignature != default)
+    {
+        var parts = new List<string>();
+        if (timeSignature != default)
+        {
+            parts.Add($"Time Signature: {timeSignature}");
+        }
+        if (tempo.HasValue)
+        {
+            parts.Add($"Tempo: {tempo.Value.Bpm:F0} BPM");
+        }
+        parts.Add($"Tuning: EADGBE");
+        sb.AppendLine(string.Join(" | ", parts));
+        sb.AppendLine();
+    }
+
+    // Group chords by measure
+    var measureGroups = chords.GroupBy(c => c.Measure ?? 1)
+                              .OrderBy(g => g.Key)
+                              .Select(g => (measureNum: g.Key, chords: g.ToList()))
+                              .ToList();
+
+    var stringNames = new[] { "e", "B", "G", "D", "A", "E" };
+
+    foreach (var (measureNum, measureChords) in measureGroups)
+    {
+        // Measure number line
+        sb.AppendLine($"Measure {measureNum}:");
+
+        // Initialize lines for each string
+        var lines = new List<System.Text.StringBuilder>();
+        for (int i = 0; i < 6; i++)
+        {
+            var line = new System.Text.StringBuilder();
+            line.Append(stringNames[i]);
+            line.Append('|');
+            lines.Add(line);
+        }
+
+        // Add chord names line
+        var chordNameLine = new System.Text.StringBuilder("  ");
+
+        // Add beat markers line
+        var beatLine = new System.Text.StringBuilder("  ");
+
+        // Render chords in this measure
+        int currentBeat = 1;
+        int chordIndex = 0;
+        foreach (var chord in measureChords)
+        {
+            // Calculate spacing based on chord duration
+            int spacing = GetSpacingForDuration(chord.QuantizedDuration);
+
+            // Find max fret width in this chord
+            int maxFretWidth = chord.Notes.Any() ? chord.Notes.Max(n => n.Fret.ToString().Length) : 1;
+            spacing = Math.Max(spacing, maxFretWidth + 1);
+
+            // Add chord name (placeholder - could be enhanced with chord detection)
+            string chordName = $"Ch{chordIndex + 1}";
+            chordNameLine.Append(chordName.PadRight(spacing));
+
+            // Add beat marker
+            if (chord.Beat.HasValue)
+            {
+                currentBeat = chord.Beat.Value;
+            }
+            beatLine.Append(currentBeat.ToString().PadRight(spacing));
+
+            // Add chord to appropriate strings (vertically aligned)
+            for (int stringIdx = 0; stringIdx < 6; stringIdx++)
+            {
+                // Find if this string has a note in the chord
+                var noteOnString = chord.Notes.FirstOrDefault(n => n.StringIndex == stringIdx);
+
+                if (noteOnString.StringIndex == stringIdx && noteOnString.Fret >= 0)
+                {
+                    // This string has a note
+                    string fretStr = noteOnString.Fret.ToString();
+                    lines[stringIdx].Append(fretStr);
+                    lines[stringIdx].Append(new string('-', spacing - fretStr.Length));
+                }
+                else
+                {
+                    // No note on this string
+                    lines[stringIdx].Append(new string('-', spacing));
+                }
+            }
+
+            chordIndex++;
+        }
+
+        // Close measure
+        foreach (var line in lines)
+        {
+            line.Append('|');
+        }
+
+        // Output chord names
+        sb.AppendLine(chordNameLine.ToString());
+
+        // Output beat markers
+        sb.AppendLine(beatLine.ToString());
+
+        // Output string lines
+        foreach (var line in lines)
+        {
+            sb.AppendLine(line.ToString());
+        }
+
+        sb.AppendLine();
+    }
+
+    Console.WriteLine(sb.ToString());
+}
+
+static int GetSpacingForDuration(NoteDuration? duration)
+{
+    if (!duration.HasValue)
+        return 4; // Default spacing
+
+    return duration.Value switch
+    {
+        NoteDuration.Sixteenth => 3,
+        NoteDuration.Eighth => 4,
+        NoteDuration.DottedEighth => 5,
+        NoteDuration.Quarter => 6,
+        NoteDuration.DottedQuarter => 8,
+        NoteDuration.Half => 10,
+        NoteDuration.DottedHalf => 12,
+        NoteDuration.Whole => 16,
+        _ => 4
+    };
 }

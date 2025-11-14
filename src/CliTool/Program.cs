@@ -5,6 +5,7 @@ using Transcription;
 using AudioDSP;
 using TabEngine;
 using TabEngine.Rendering;
+using TabEngine.Detection;
 
 var input = new Argument<string>("input", description: "Path to audio file (WAV, MP3, etc.)");
 var tuningOpt = new Option<string>("--tuning", () => "EADGBE", "Tuning name (EADGBE for now)");
@@ -49,6 +50,12 @@ root.SetHandler((string path, string tuningName, bool useOnsets, string format, 
 
                 Console.Error.WriteLine($"Detected {detectedChords.Count} chords");
 
+                // Detect tuning from the audio
+                var allMidiNotes = detectedChords.SelectMany(c => c.Notes).Select(n => n.MidiNote).Distinct();
+                var tuningDetector = new TuningDetector();
+                var detectedTuning = tuningDetector.Detect(allMidiNotes);
+                Console.Error.WriteLine($"Detected tuning: {detectedTuning} (confidence: {detectedTuning.Confidence:F2})");
+
                 // Apply rhythm quantization if enabled
                 Tempo? detectedTempo = null;
                 if (quantize && detectedChords.Count > 0)
@@ -72,7 +79,7 @@ root.SetHandler((string path, string tuningName, bool useOnsets, string format, 
                 }
                 else
                 {
-                    RenderChordTabFormatEnhanced(detectedChords, detectedTempo, timeSignature);
+                    RenderChordTabFormatEnhanced(detectedChords, detectedTempo, timeSignature, detectedTuning.Tuning.Name);
                 }
             }
             else
@@ -88,6 +95,12 @@ root.SetHandler((string path, string tuningName, bool useOnsets, string format, 
                     Tuning.Standard);
 
                 Console.Error.WriteLine($"Detected {detectedNotes.Count} notes");
+
+                // Detect tuning from the audio
+                var allMidiNotes = detectedNotes.Select(n => n.MidiNote).Distinct();
+                var tuningDetector = new TuningDetector();
+                var detectedTuning = tuningDetector.Detect(allMidiNotes);
+                Console.Error.WriteLine($"Detected tuning: {detectedTuning} (confidence: {detectedTuning.Confidence:F2})");
 
                 // Apply rhythm quantization if enabled
                 Tempo? detectedTempo = null;
@@ -112,7 +125,7 @@ root.SetHandler((string path, string tuningName, bool useOnsets, string format, 
                 }
                 else
                 {
-                    RenderTabFormatEnhanced(detectedNotes, detectedTempo, timeSignature);
+                    RenderTabFormatEnhanced(detectedNotes, detectedTempo, timeSignature, detectedTuning.Tuning.Name);
                 }
             }
         }
@@ -214,7 +227,7 @@ static string FormatNoteDuration(NoteDuration duration)
     };
 }
 
-static void RenderTabFormatEnhanced(IReadOnlyList<DetectedNote> notes, Tempo? tempo, TimeSignature timeSignature)
+static void RenderTabFormatEnhanced(IReadOnlyList<DetectedNote> notes, Tempo? tempo, TimeSignature timeSignature, string tuningName = "EADGBE")
 {
     if (notes.Count == 0)
     {
@@ -225,7 +238,7 @@ static void RenderTabFormatEnhanced(IReadOnlyList<DetectedNote> notes, Tempo? te
     // Add compact header
     if (tempo.HasValue && timeSignature != default)
     {
-        Console.WriteLine($"{timeSignature} | {tempo.Value.Bpm:F0} BPM | Tuning: EADGBE");
+        Console.WriteLine($"{timeSignature} | {tempo.Value.Bpm:F0} BPM | Tuning: {tuningName}");
         Console.WriteLine();
     }
 
@@ -331,7 +344,7 @@ static void RenderChordsFormat(IReadOnlyList<DetectedChord> chords, bool showQua
     }
 }
 
-static void RenderChordTabFormatEnhanced(IReadOnlyList<DetectedChord> chords, Tempo? tempo, TimeSignature timeSignature)
+static void RenderChordTabFormatEnhanced(IReadOnlyList<DetectedChord> chords, Tempo? tempo, TimeSignature timeSignature, string tuningName = "EADGBE")
 {
     if (chords.Count == 0)
     {
@@ -342,7 +355,7 @@ static void RenderChordTabFormatEnhanced(IReadOnlyList<DetectedChord> chords, Te
     // Add compact header
     if (tempo.HasValue && timeSignature != default)
     {
-        Console.WriteLine($"{timeSignature} | {tempo.Value.Bpm:F0} BPM | Tuning: EADGBE");
+        Console.WriteLine($"{timeSignature} | {tempo.Value.Bpm:F0} BPM | Tuning: {tuningName}");
         Console.WriteLine();
     }
 

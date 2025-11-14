@@ -50,6 +50,7 @@ root.SetHandler((string path, string tuningName, bool useOnsets, string format, 
                 Console.Error.WriteLine($"Detected {detectedChords.Count} chords");
 
                 // Apply rhythm quantization if enabled
+                Tempo? detectedTempo = null;
                 if (quantize && detectedChords.Count > 0)
                 {
                     Console.Error.WriteLine("Analyzing tempo and quantizing rhythm...");
@@ -57,6 +58,7 @@ root.SetHandler((string path, string tuningName, bool useOnsets, string format, 
                     var onsets = onsetDetector.Detect(audioData.Samples, audioData.SampleRate);
                     var tempoDetector = new OnsetIntervalTempoDetector();
                     var tempo = tempoDetector.DetectTempo(onsets);
+                    detectedTempo = tempo;
 
                     Console.Error.WriteLine($"Detected tempo: {tempo.Bpm:F1} BPM (confidence: {tempo.Confidence:F2})");
                     Console.Error.WriteLine($"Time signature: {timeSignature}");
@@ -70,7 +72,7 @@ root.SetHandler((string path, string tuningName, bool useOnsets, string format, 
                 }
                 else
                 {
-                    RenderChordTabFormat(detectedChords);
+                    RenderChordTabFormatEnhanced(detectedChords, detectedTempo, timeSignature);
                 }
             }
             else
@@ -88,6 +90,7 @@ root.SetHandler((string path, string tuningName, bool useOnsets, string format, 
                 Console.Error.WriteLine($"Detected {detectedNotes.Count} notes");
 
                 // Apply rhythm quantization if enabled
+                Tempo? detectedTempo = null;
                 if (quantize && detectedNotes.Count > 0)
                 {
                     Console.Error.WriteLine("Analyzing tempo and quantizing rhythm...");
@@ -95,6 +98,7 @@ root.SetHandler((string path, string tuningName, bool useOnsets, string format, 
                     var onsets = onsetDetector.Detect(audioData.Samples, audioData.SampleRate);
                     var tempoDetector = new OnsetIntervalTempoDetector();
                     var tempo = tempoDetector.DetectTempo(onsets);
+                    detectedTempo = tempo;
 
                     Console.Error.WriteLine($"Detected tempo: {tempo.Bpm:F1} BPM (confidence: {tempo.Confidence:F2})");
                     Console.Error.WriteLine($"Time signature: {timeSignature}");
@@ -108,7 +112,7 @@ root.SetHandler((string path, string tuningName, bool useOnsets, string format, 
                 }
                 else
                 {
-                    RenderTabFormat(detectedNotes);
+                    RenderTabFormatEnhanced(detectedNotes, detectedTempo, timeSignature);
                 }
             }
         }
@@ -273,6 +277,19 @@ static void RenderTabFormat(IReadOnlyList<DetectedNote> notes)
     }
 }
 
+static void RenderTabFormatEnhanced(IReadOnlyList<DetectedNote> notes, Tempo? tempo, TimeSignature timeSignature)
+{
+    if (notes.Count == 0)
+    {
+        Console.WriteLine("No notes detected");
+        return;
+    }
+
+    var renderer = new TabRenderer(Tuning.Standard);
+    var tab = renderer.RenderEnhanced(notes, tempo, timeSignature);
+    Console.WriteLine(tab);
+}
+
 static void RenderChordsFormat(IReadOnlyList<DetectedChord> chords, bool showQuantized)
 {
     if (showQuantized && chords.Any(c => c.QuantizedStartSeconds.HasValue))
@@ -375,4 +392,17 @@ static void RenderChordTabFormat(IReadOnlyList<DetectedChord> chords)
         lines[i] += "|";
         Console.WriteLine(lines[i]);
     }
+}
+
+static void RenderChordTabFormatEnhanced(IReadOnlyList<DetectedChord> chords, Tempo? tempo, TimeSignature timeSignature)
+{
+    if (chords.Count == 0)
+    {
+        Console.WriteLine("No chords detected");
+        return;
+    }
+
+    var renderer = new TabRenderer(Tuning.Standard);
+    var tab = renderer.RenderChordsEnhanced(chords, tempo, timeSignature);
+    Console.WriteLine(tab);
 }

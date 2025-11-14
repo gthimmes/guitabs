@@ -1,0 +1,10 @@
+
+bin/
+obj/
+*.user
+*.DotSettings
+TestResults/
+*.coverage
+*.coverageinfo
+.vscode/
+.idea/

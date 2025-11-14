@@ -1,0 +1,6 @@
+
+# make diffs sane for code & md
+*.cs text eol=lf
+*.md text eol=lf
+# audio fixtures via LFS
+fixtures/audio/* filter=lfs diff=lfs merge=lfs -text

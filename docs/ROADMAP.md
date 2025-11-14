@@ -41,6 +41,24 @@
 - CLI updated with `--polyphonic` and `--format chords` flags
 - Placeholder for ONNX-based detectors (future ML models)
 
+### v0.5 Improved Tab Formatting
+**Status:** ✅ Complete
+- Professional web-style guitar tab output
+- Measure lines (bar separators) with automatic grouping
+- Chord names displayed above tab lines
+- Duration-based spacing for visual rhythm representation
+- Compact header with tempo, time signature, and tuning
+- Clean horizontal layout with auto line wrapping
+
+### v0.7 Tuning Detection
+**Status:** ✅ Complete
+- Automatic tuning detection from audio
+- Support for 8 common tunings (Standard, Drop D, Drop C, Open G, DADGAD, Half/Whole step down, Drop B)
+- Capo position detection (0-7 frets)
+- Confidence scoring for tuning matches
+- CLI integration with automatic detection and reporting
+- Tab headers show detected tuning
+
 **Total Test Coverage:** 144 passing tests across all modules
 
 ---
@@ -53,34 +71,23 @@
 - ✅ Detect note onsets automatically
 - ✅ Detect tempo automatically
 - ✅ Quantize timing to musical grid
-- ✅ Output as ASCII tabs or timestamped note lists
+- ✅ Output professional web-style guitar tabs with measure lines and rhythm spacing
+- ✅ Auto-detect guitar tuning including capo position
+- ✅ Support 8 common tunings (Standard, Drop D, Drop C, Open G, DADGAD, etc.)
 - ✅ Handle any audio format via FFmpeg (WAV, MP3, etc.)
 
 **Limitations:**
 - Polyphonic detector is basic (spectral peak analysis); production use would benefit from ML models
-- Tab formatting is simple; could be enhanced with measure lines, chord names, rhythm notation
-- Standard tuning only (detection not implemented)
 - No source separation (won't work well with full band recordings)
 
 ---
 
 ## 🚀 Future Enhancements
 
-### v0.5 Improved Tab Formatting
-**Goal:** Professional web-style guitar tab output
-**Priority:** Medium
-
-Tasks:
-- Add measure lines (bar separators)
-- Display chord names above measures
-- Show beat/rhythm indicators
-- Better spacing to show note duration visually
-- Header with tempo, time signature, tuning
-- Measure numbers
-
 ### v0.6 Source Separation (Optional)
 **Goal:** Isolate guitar from full band recordings
 **Priority:** Low (nice-to-have)
+**Status:** Not started
 
 Tasks:
 - Integrate audio source separation model (Demucs, Spleeter)
@@ -88,20 +95,10 @@ Tasks:
 - Add preprocessing step before pitch detection
 - CLI option to enable/disable separation
 
-### v0.7 Tuning Detection
-**Goal:** Automatically detect guitar tuning
-**Priority:** Medium
-
-Tasks:
-- Implement tuning detection across common tunings
-  - Standard, Drop D, Drop C, Open G, DADGAD, etc.
-- Detect capo position
-- Add confidence scoring
-- Update CLI to report detected tuning
-
-### v0.8 ML-Based Polyphonic Detection (Optional)
-**Goal:** Improve chord detection accuracy
-**Priority:** Low (current works, but could be better)
+### v0.8 ML-Based Polyphonic Detection
+**Goal:** Dramatically improve chord detection accuracy
+**Priority:** HIGH (current spectral peak detector has too many false positives)
+**Status:** In progress
 
 Tasks:
 - Integrate ONNX Runtime

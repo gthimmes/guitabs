@@ -5,6 +5,7 @@ using Transcription;
 using AudioDSP;
 using TabEngine;
 using TabEngine.Rendering;
+using TabEngine.Detection;
 
 var input = new Argument<string>("input", description: "Path to audio file (WAV, MP3, etc.)");
 var tuningOpt = new Option<string>("--tuning", () => "EADGBE", "Tuning name (EADGBE for now)");
@@ -49,6 +50,12 @@ root.SetHandler((string path, string tuningName, bool useOnsets, string format, 
 
                 Console.Error.WriteLine($"Detected {detectedChords.Count} chords");
 
+                // Detect tuning from the audio
+                var allMidiNotes = detectedChords.SelectMany(c => c.Notes).Select(n => n.MidiNote).Distinct();
+                var tuningDetector = new TuningDetector();
+                var detectedTuning = tuningDetector.Detect(allMidiNotes);
+                Console.Error.WriteLine($"Detected tuning: {detectedTuning} (confidence: {detectedTuning.Confidence:F2})");
+
                 // Apply rhythm quantization if enabled
                 Tempo? detectedTempo = null;
                 if (quantize && detectedChords.Count > 0)
@@ -72,7 +79,7 @@ root.SetHandler((string path, string tuningName, bool useOnsets, string format, 
                 }
                 else
                 {
-                    RenderChordTabFormatEnhanced(detectedChords, detectedTempo, timeSignature);
+                    RenderChordTabFormatEnhanced(detectedChords, detectedTempo, timeSignature, detectedTuning.Tuning.Name);
                 }
             }
             else
@@ -88,6 +95,12 @@ root.SetHandler((string path, string tuningName, bool useOnsets, string format, 
                     Tuning.Standard);
 
                 Console.Error.WriteLine($"Detected {detectedNotes.Count} notes");
+
+                // Detect tuning from the audio
+                var allMidiNotes = detectedNotes.Select(n => n.MidiNote).Distinct();
+                var tuningDetector = new TuningDetector();
+                var detectedTuning = tuningDetector.Detect(allMidiNotes);
+                Console.Error.WriteLine($"Detected tuning: {detectedTuning} (confidence: {detectedTuning.Confidence:F2})");
 
                 // Apply rhythm quantization if enabled
                 Tempo? detectedTempo = null;
@@ -112,7 +125,7 @@ root.SetHandler((string path, string tuningName, bool useOnsets, string format, 
                 }
                 else
                 {
-                    RenderTabFormatEnhanced(detectedNotes, detectedTempo, timeSignature);
+                    RenderTabFormatEnhanced(detectedNotes, detectedTempo, timeSignature, detectedTuning.Tuning.Name);
                 }
             }
         }
@@ -214,70 +227,7 @@ static string FormatNoteDuration(NoteDuration duration)
     };
 }
 
-static void RenderTabFormat(IReadOnlyList<DetectedNote> notes)
-{
-    if (notes.Count == 0)
-    {
-        Console.WriteLine("No notes detected");
-        return;
-    }
-
-    // Group notes into measures for better readability
-    // For now, simple sequential rendering
-    var stringNames = new[] { "e", "B", "G", "D", "A", "E" };
-    var lines = new string[6];
-
-    for (int i = 0; i < 6; i++)
-    {
-        lines[i] = stringNames[i] + "|";
-    }
-
-    int position = 0;
-    const int maxWidth = 80;
-
-    foreach (var note in notes)
-    {
-        var fretStr = note.Fret.ToString();
-
-        // Check if we need to wrap to a new line
-        if (position + fretStr.Length + 1 > maxWidth)
-        {
-            // End current section
-            for (int i = 0; i < 6; i++)
-            {
-                lines[i] += "|";
-                Console.WriteLine(lines[i]);
-                lines[i] = stringNames[i] + "|";
-            }
-            Console.WriteLine();
-            position = 0;
-        }
-
-        // Add note to appropriate string
-        for (int i = 0; i < 6; i++)
-        {
-            if (i == note.StringIndex)
-            {
-                lines[i] += fretStr;
-            }
-            else
-            {
-                lines[i] += new string('-', fretStr.Length);
-            }
-            lines[i] += "-";
-        }
-        position += fretStr.Length + 1;
-    }
-
-    // Output remaining content
-    for (int i = 0; i < 6; i++)
-    {
-        lines[i] += "|";
-        Console.WriteLine(lines[i]);
-    }
-}
-
-static void RenderTabFormatEnhanced(IReadOnlyList<DetectedNote> notes, Tempo? tempo, TimeSignature timeSignature)
+static void RenderTabFormatEnhanced(IReadOnlyList<DetectedNote> notes, Tempo? tempo, TimeSignature timeSignature, string tuningName = "EADGBE")
 {
     if (notes.Count == 0)
     {
@@ -288,7 +238,7 @@ static void RenderTabFormatEnhanced(IReadOnlyList<DetectedNote> notes, Tempo? te
     // Add compact header
     if (tempo.HasValue && timeSignature != default)
     {
-        Console.WriteLine($"{timeSignature} | {tempo.Value.Bpm:F0} BPM | Tuning: EADGBE");
+        Console.WriteLine($"{timeSignature} | {tempo.Value.Bpm:F0} BPM | Tuning: {tuningName}");
         Console.WriteLine();
     }
 
@@ -394,77 +344,7 @@ static void RenderChordsFormat(IReadOnlyList<DetectedChord> chords, bool showQua
     }
 }
 
-static void RenderChordTabFormat(IReadOnlyList<DetectedChord> chords)
-{
-    if (chords.Count == 0)
-    {
-        Console.WriteLine("No chords detected");
-        return;
-    }
-
-    var stringNames = new[] { "e", "B", "G", "D", "A", "E" };
-    var lines = new string[6];
-
-    for (int i = 0; i < 6; i++)
-    {
-        lines[i] = stringNames[i] + "|";
-    }
-
-    int position = 0;
-    const int maxWidth = 80;
-
-    foreach (var chord in chords)
-    {
-        // Find max fret number width in this chord
-        int maxFretWidth = chord.Notes.Any() ? chord.Notes.Max(n => n.Fret.ToString().Length) : 1;
-
-        // Check if we need to wrap to a new line
-        if (position + maxFretWidth + 1 > maxWidth)
-        {
-            // End current section
-            for (int i = 0; i < 6; i++)
-            {
-                lines[i] += "|";
-                Console.WriteLine(lines[i]);
-                lines[i] = stringNames[i] + "|";
-            }
-            Console.WriteLine();
-            position = 0;
-        }
-
-        // Add chord to appropriate strings (vertically aligned)
-        for (int stringIdx = 0; stringIdx < 6; stringIdx++)
-        {
-            // Find if this string has a note in the chord
-            var noteOnString = chord.Notes.FirstOrDefault(n => n.StringIndex == stringIdx);
-
-            if (noteOnString.StringIndex == stringIdx && noteOnString.Fret >= 0)
-            {
-                // This string has a note
-                string fretStr = noteOnString.Fret.ToString().PadLeft(maxFretWidth);
-                lines[stringIdx] += fretStr;
-            }
-            else
-            {
-                // No note on this string
-                lines[stringIdx] += new string('-', maxFretWidth);
-            }
-
-            lines[stringIdx] += "-";
-        }
-
-        position += maxFretWidth + 1;
-    }
-
-    // Output remaining content
-    for (int i = 0; i < 6; i++)
-    {
-        lines[i] += "|";
-        Console.WriteLine(lines[i]);
-    }
-}
-
-static void RenderChordTabFormatEnhanced(IReadOnlyList<DetectedChord> chords, Tempo? tempo, TimeSignature timeSignature)
+static void RenderChordTabFormatEnhanced(IReadOnlyList<DetectedChord> chords, Tempo? tempo, TimeSignature timeSignature, string tuningName = "EADGBE")
 {
     if (chords.Count == 0)
     {
@@ -475,7 +355,7 @@ static void RenderChordTabFormatEnhanced(IReadOnlyList<DetectedChord> chords, Te
     // Add compact header
     if (tempo.HasValue && timeSignature != default)
     {
-        Console.WriteLine($"{timeSignature} | {tempo.Value.Bpm:F0} BPM | Tuning: EADGBE");
+        Console.WriteLine($"{timeSignature} | {tempo.Value.Bpm:F0} BPM | Tuning: {tuningName}");
         Console.WriteLine();
     }
 

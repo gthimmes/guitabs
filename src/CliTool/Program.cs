@@ -242,9 +242,11 @@ static void RenderTabFormatEnhanced(IReadOnlyList<DetectedNote> notes, Tempo? te
         Console.WriteLine();
     }
 
+    // String names in display order (high to low)
     var stringNames = new[] { "e", "B", "G", "D", "A", "E" };
     var lines = new System.Text.StringBuilder[6];
 
+    // Initialize lines for each string (index 0 = high e, index 5 = low E)
     for (int i = 0; i < 6; i++)
     {
         lines[i] = new System.Text.StringBuilder();
@@ -286,18 +288,22 @@ static void RenderTabFormatEnhanced(IReadOnlyList<DetectedNote> notes, Tempo? te
         int spacing = GetSpacingForDuration(note.QuantizedDuration);
 
         // Add note to appropriate string
-        for (int i = 0; i < 6; i++)
+        // Note: stringIndex 0 = low E, but display line 0 = high e
+        // So we need to reverse: displayLine = 5 - stringIndex
+        for (int stringIndex = 0; stringIndex < 6; stringIndex++)
         {
-            if (i == note.StringIndex)
+            int displayLine = 5 - stringIndex; // Reverse for display
+
+            if (stringIndex == note.StringIndex)
             {
                 var fretStr = note.Fret.ToString();
-                lines[i].Append('-');
-                lines[i].Append(fretStr);
-                lines[i].Append(new string('-', spacing - fretStr.Length - 1));
+                lines[displayLine].Append('-');
+                lines[displayLine].Append(fretStr);
+                lines[displayLine].Append(new string('-', spacing - fretStr.Length - 1));
             }
             else
             {
-                lines[i].Append(new string('-', spacing));
+                lines[displayLine].Append(new string('-', spacing));
             }
         }
     }
@@ -422,8 +428,12 @@ static void RenderChordTabFormatEnhanced(IReadOnlyList<DetectedChord> chords, Te
         chordNameLine.Append(chordName.PadRight(spacing));
 
         // Add chord to appropriate strings (vertically aligned)
+        // Note: stringIndex 0 = low E, but display line 0 = high e
+        // So we need to reverse: displayLine = 5 - stringIndex
         for (int stringIdx = 0; stringIdx < 6; stringIdx++)
         {
+            int displayLine = 5 - stringIdx; // Reverse for display
+
             // Find if this string has a note in the chord
             var noteOnString = chord.Notes.FirstOrDefault(n => n.StringIndex == stringIdx);
 
@@ -431,14 +441,14 @@ static void RenderChordTabFormatEnhanced(IReadOnlyList<DetectedChord> chords, Te
             {
                 // This string has a note
                 string fretStr = noteOnString.Fret.ToString();
-                lines[stringIdx].Append('-');
-                lines[stringIdx].Append(fretStr);
-                lines[stringIdx].Append(new string('-', spacing - fretStr.Length - 1));
+                lines[displayLine].Append('-');
+                lines[displayLine].Append(fretStr);
+                lines[displayLine].Append(new string('-', spacing - fretStr.Length - 1));
             }
             else
             {
                 // No note on this string
-                lines[stringIdx].Append(new string('-', spacing));
+                lines[displayLine].Append(new string('-', spacing));
             }
         }
 

@@ -37,12 +37,12 @@ public sealed class SpectralPeakPolyphonicDetector : IPolyphonicPitchDetector
     private const int DefaultHopSize = 512;
     private const int MaxSimultaneousPitches = 6; // Guitar has 6 strings
     private const double MinFrequency = 80.0; // Low E string (~82 Hz)
-    private const double MaxFrequency = 700.0; // Reduced further - most guitar playing under 700 Hz
-    private const double MinPeakConfidence = 0.65; // Much stricter threshold
+    private const double MaxFrequency = 700.0; // Most guitar playing under 700 Hz
+    private const double MinPeakConfidence = 0.45; // Balanced threshold
     private const double HarmonicTolerance = 0.04; // Slightly looser for better matching
     private const double MinHarmonicRatio = 0.25; // Harmonics typically weaker
     private const int MaxMidi = 88; // E6 - reject high notes (above fret 12 on high e)
-    private const double MinAbsoluteMagnitude = 50.0; // Absolute minimum magnitude threshold
+    private const double MinAbsoluteMagnitude = 20.0; // Reduced to catch real notes
 
     private readonly int _frameSize;
     private readonly int _hopSize;
@@ -212,9 +212,9 @@ public sealed class SpectralPeakPolyphonicDetector : IPolyphonicPitchDetector
                 mag > nextMag1 && mag > nextMag2 &&
                 mag > MinAbsoluteMagnitude) // Absolute threshold to filter quiet frames
             {
-                // Also require peak to be significantly higher than neighbors
+                // Also require peak to be higher than neighbors
                 double avgNeighbor = (prevMag1 + prevMag2 + nextMag1 + nextMag2) / 4.0;
-                if (mag > avgNeighbor * 1.5) // Peak must be at least 50% higher
+                if (mag > avgNeighbor * 1.3) // Peak must be at least 30% higher (balanced)
                 {
                     peaks.Add((freq, mag));
                 }

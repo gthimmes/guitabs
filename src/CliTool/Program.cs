@@ -39,7 +39,7 @@ root.SetHandler((string path, string tuningName, bool useOnsets, string format, 
             {
                 // Polyphonic transcription (chords)
                 var onsetDetector = new SpectralFluxOnsetDetector();
-                var polyphonicDetector = new SpectralPeakPolyphonicDetector();
+                var polyphonicDetector = CreatePolyphonicDetector();
                 var transcriber = new Transcriber(new YinPitchDetector(), onsetDetector, polyphonicDetector);
 
                 Console.Error.WriteLine("Detecting onsets and polyphonic pitches...");
@@ -461,6 +461,41 @@ static void RenderChordTabFormatEnhanced(IReadOnlyList<DetectedChord> chords, Te
     {
         lines[i].Append('|');
         Console.WriteLine(lines[i].ToString());
+    }
+}
+
+static IPolyphonicPitchDetector CreatePolyphonicDetector()
+{
+    try
+    {
+        // Try to get the Basic Pitch ONNX model
+        var modelManager = new ModelManager();
+
+        // Check if model is cached to avoid download message on every run
+        if (!modelManager.IsBasicPitchModelCached())
+        {
+            Console.Error.WriteLine("Basic Pitch model not found, downloading...");
+        }
+
+        var modelPath = modelManager.GetBasicPitchModelAsync().GetAwaiter().GetResult();
+
+        if (modelPath != null)
+        {
+            Console.Error.WriteLine("Using Basic Pitch ML model for polyphonic detection");
+            return new OnnxPolyphonicPitchDetector(modelPath);
+        }
+        else
+        {
+            Console.Error.WriteLine("Warning: Failed to download Basic Pitch model");
+            Console.Error.WriteLine("Falling back to spectral peak detector (less accurate)");
+            return new SpectralPeakPolyphonicDetector();
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"Warning: Failed to initialize ML model: {ex.Message}");
+        Console.Error.WriteLine("Falling back to spectral peak detector (less accurate)");
+        return new SpectralPeakPolyphonicDetector();
     }
 }
 

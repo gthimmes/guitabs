@@ -275,9 +275,24 @@ public sealed class OnnxPolyphonicPitchDetector : IPolyphonicPitchDetector, IDis
             // Create ONNX session with CPU provider
             var sessionOptions = new Microsoft.ML.OnnxRuntime.SessionOptions();
             _session = new Microsoft.ML.OnnxRuntime.InferenceSession(modelPath, sessionOptions);
+
+            // Validate model input - Basic Pitch requires CQT preprocessing, not raw audio
+            var inputMeta = _session.InputMetadata.First();
+            var expectedDims = inputMeta.Value.Dimensions;
+
+            // If the model expects > 20000 samples in dimension 1, it likely expects CQT features
+            if (expectedDims.Length > 1 && expectedDims[1] > 20000)
+            {
+                throw new NotSupportedException(
+                    $"This ONNX model requires preprocessed features (CQT), not raw audio. " +
+                    $"Expected input shape: [{string.Join(", ", expectedDims)}]. " +
+                    $"Basic Pitch ONNX models require Constant-Q Transform preprocessing, " +
+                    $"which is not yet implemented. Use SpectralPeakPolyphonicDetector instead.");
+            }
         }
         catch (Exception ex)
         {
+            _session?.Dispose();
             throw new InvalidOperationException(
                 $"Failed to load ONNX model from {modelPath}: {ex.Message}", ex);
         }

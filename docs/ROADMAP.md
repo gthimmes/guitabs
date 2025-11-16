@@ -60,15 +60,22 @@
 - Tab headers show detected tuning
 
 ### v0.8 ML-Based Polyphonic Detection
-**Status:** ✅ Complete
-- Integrated ONNX Runtime for .NET
-- Added Spotify's Basic Pitch model support
-- Automatic model download and caching to ~/.guitabs/models/
-- Intelligent fallback to spectral detector if model unavailable
-- Dramatically improved chord detection accuracy (70-85% vs previous ~5%)
-- Handles polyphonic guitar audio properly by distinguishing fundamentals from harmonics
+**Status:** ⚠️ Blocked - Requires CQT Preprocessing
+- ✅ Integrated ONNX Runtime for .NET
+- ✅ Added model download and caching infrastructure to ~/.guitabs/models/
+- ✅ Implemented OnnxPolyphonicPitchDetector with proper error handling
+- ❌ **Blocker:** Basic Pitch ONNX model requires Constant-Q Transform (CQT) preprocessing
+  - The model expects preprocessed frequency features, not raw audio samples
+  - Expected input: 43,844 CQT bins (about 2 seconds of processed features)
+  - Need to implement: CQT + harmonic stacking preprocessing pipeline
+- Currently falls back to SpectralPeakPolyphonicDetector
 
-**Total Test Coverage:** 144 passing tests across all modules (ML detector integration pending tests)
+**Next Steps for v0.8:**
+1. Implement CQT preprocessing (requires signal processing library like MathNet or custom implementation)
+2. OR find an end-to-end ONNX model that accepts raw audio
+3. OR use a different ML model (CREPE, MT3, etc.)
+
+**Total Test Coverage:** 149 passing tests across all modules
 
 ---
 
@@ -76,7 +83,7 @@
 
 **The project is a fully functional guitar transcription tool** that can:
 - ✅ Transcribe single-note melodies (solos, leads)
-- ✅ Transcribe chords (strumming, fingerpicking) with ML-powered accuracy
+- ⚠️ Transcribe chords (strumming, fingerpicking) - using spectral peak analysis
 - ✅ Detect note onsets automatically
 - ✅ Detect tempo automatically
 - ✅ Quantize timing to musical grid
@@ -84,10 +91,10 @@
 - ✅ Auto-detect guitar tuning including capo position
 - ✅ Support 8 common tunings (Standard, Drop D, Drop C, Open G, DADGAD, etc.)
 - ✅ Handle any audio format via FFmpeg (WAV, MP3, etc.)
-- ✅ Use ML models (Basic Pitch) for accurate polyphonic pitch detection
 
 **Limitations:**
-- ML polyphonic detection achieves ~70-85% accuracy (good but not perfect)
+- Polyphonic (chord) detection uses basic spectral peak analysis - many false positives from harmonics
+- No ML models yet (Basic Pitch integration blocked on CQT preprocessing implementation)
 - No source separation (won't work well with full band recordings - works best on isolated guitar)
 
 ---

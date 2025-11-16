@@ -37,11 +37,12 @@ public sealed class SpectralPeakPolyphonicDetector : IPolyphonicPitchDetector
     private const int DefaultHopSize = 512;
     private const int MaxSimultaneousPitches = 6; // Guitar has 6 strings
     private const double MinFrequency = 80.0; // Low E string (~82 Hz)
-    private const double MaxFrequency = 880.0; // Reasonable guitar range (A5)
-    private const double MinPeakConfidence = 0.5; // Stricter threshold to reduce false positives
-    private const double HarmonicTolerance = 0.03; // 3% tolerance for harmonic detection
-    private const double MinHarmonicRatio = 0.3; // Harmonics should be at least 30% as strong as fundamental
-    private const int MaxMidi = 93; // A6 - reject unrealistically high guitar notes
+    private const double MaxFrequency = 700.0; // Reduced further - most guitar playing under 700 Hz
+    private const double MinPeakConfidence = 0.65; // Much stricter threshold
+    private const double HarmonicTolerance = 0.04; // Slightly looser for better matching
+    private const double MinHarmonicRatio = 0.25; // Harmonics typically weaker
+    private const int MaxMidi = 88; // E6 - reject high notes (above fret 12 on high e)
+    private const double MinAbsoluteMagnitude = 50.0; // Absolute minimum magnitude threshold
 
     private readonly int _frameSize;
     private readonly int _hopSize;
@@ -77,7 +78,18 @@ public sealed class SpectralPeakPolyphonicDetector : IPolyphonicPitchDetector
             Array.Copy(monoSamples, frameStart, frame, 0, _frameSize);
 
             var pitches = DetectPitchesInFrame(frame, sampleRate);
-            frames.Add(new PolyphonicFrame(pitches));
+
+            // Only add frames that have at least one detected pitch
+            // This dramatically reduces false positives from quiet sections
+            if (pitches.Count > 0)
+            {
+                frames.Add(new PolyphonicFrame(pitches));
+            }
+            else
+            {
+                // Add empty frame to maintain timing alignment
+                frames.Add(new PolyphonicFrame(Array.Empty<(int, float)>()));
+            }
         }
 
         return frames;
@@ -185,7 +197,7 @@ public sealed class SpectralPeakPolyphonicDetector : IPolyphonicPitchDetector
         if (spectrum.Count < 5)
             return peaks;
 
-        // Find local maxima with stricter criteria
+        // Find local maxima with very strict criteria
         for (int i = 2; i < spectrum.Count - 2; i++)
         {
             var (freq, mag) = spectrum[i];
@@ -195,14 +207,14 @@ public sealed class SpectralPeakPolyphonicDetector : IPolyphonicPitchDetector
             var (_, nextMag2) = spectrum[i + 2];
 
             // Require being higher than 2 neighbors on each side
-            // and exceeding a minimum threshold
+            // and exceeding BOTH relative and absolute minimum thresholds
             if (mag > prevMag1 && mag > prevMag2 &&
                 mag > nextMag1 && mag > nextMag2 &&
-                mag > 0.1) // Much stricter threshold
+                mag > MinAbsoluteMagnitude) // Absolute threshold to filter quiet frames
             {
                 // Also require peak to be significantly higher than neighbors
                 double avgNeighbor = (prevMag1 + prevMag2 + nextMag1 + nextMag2) / 4.0;
-                if (mag > avgNeighbor * 1.2) // Peak must be at least 20% higher
+                if (mag > avgNeighbor * 1.5) // Peak must be at least 50% higher
                 {
                     peaks.Add((freq, mag));
                 }

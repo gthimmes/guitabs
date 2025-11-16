@@ -38,7 +38,10 @@ root.SetHandler((string path, string tuningName, bool useOnsets, string format, 
             if (polyphonic)
             {
                 // Polyphonic transcription (chords)
-                var onsetDetector = new SpectralFluxOnsetDetector();
+                // Use less sensitive onset detection to avoid too many false chord detections
+                var onsetDetector = new SpectralFluxOnsetDetector(
+                    threshold: 0.5,      // Much higher threshold (default 0.3)
+                    waitSeconds: 0.15);  // Longer wait between onsets (default 0.05)
                 var polyphonicDetector = CreatePolyphonicDetector();
                 var transcriber = new Transcriber(new YinPitchDetector(), onsetDetector, polyphonicDetector);
 

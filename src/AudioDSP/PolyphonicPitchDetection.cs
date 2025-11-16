@@ -36,10 +36,12 @@ public sealed class SpectralPeakPolyphonicDetector : IPolyphonicPitchDetector
     private const int DefaultFrameSize = 4096; // Larger frame for better frequency resolution
     private const int DefaultHopSize = 512;
     private const int MaxSimultaneousPitches = 6; // Guitar has 6 strings
-    private const double MinFrequency = 80.0; // Low E string
-    private const double MaxFrequency = 1300.0; // High frets
-    private const double MinPeakConfidence = 0.3;
-    private const double HarmonicTolerance = 0.02; // 2% frequency tolerance for harmonic detection
+    private const double MinFrequency = 80.0; // Low E string (~82 Hz)
+    private const double MaxFrequency = 880.0; // Reasonable guitar range (A5)
+    private const double MinPeakConfidence = 0.5; // Stricter threshold to reduce false positives
+    private const double HarmonicTolerance = 0.03; // 3% tolerance for harmonic detection
+    private const double MinHarmonicRatio = 0.3; // Harmonics should be at least 30% as strong as fundamental
+    private const int MaxMidi = 93; // A6 - reject unrealistically high guitar notes
 
     private readonly int _frameSize;
     private readonly int _hopSize;
@@ -115,11 +117,12 @@ public sealed class SpectralPeakPolyphonicDetector : IPolyphonicPitchDetector
         // Convert to MIDI and sort by confidence
         var pitches = fundamentals
             .Where(p => p.frequency >= MinFrequency && p.frequency <= MaxFrequency)
-            .Select(p => (frequency: p.frequency, magnitude: p.magnitude / maxMagnitude))
+            .Select(p => (frequency: p.frequency, magnitude: p.magnitude / maxMagnitude, midi: PitchUtils.HzToMidi(p.frequency)))
             .Where(p => p.magnitude > MinPeakConfidence)
+            .Where(p => p.midi <= MaxMidi) // Filter out unrealistically high notes
             .OrderByDescending(p => p.magnitude)
             .Take(_maxPitches)
-            .Select(p => (midi: PitchUtils.HzToMidi(p.frequency), confidence: (float)p.magnitude))
+            .Select(p => (midi: p.midi, confidence: (float)p.magnitude))
             .ToList();
 
         return pitches;
@@ -171,6 +174,7 @@ public sealed class SpectralPeakPolyphonicDetector : IPolyphonicPitchDetector
 
     /// <summary>
     /// Finds local maxima (peaks) in the spectrum.
+    /// Uses stricter criteria to reduce false positives.
     /// </summary>
     private List<(double frequency, double magnitude)> FindSpectralPeaks(
         List<(double frequency, double magnitude)> spectrum,
@@ -178,20 +182,30 @@ public sealed class SpectralPeakPolyphonicDetector : IPolyphonicPitchDetector
     {
         var peaks = new List<(double, double)>();
 
-        if (spectrum.Count < 3)
+        if (spectrum.Count < 5)
             return peaks;
 
-        // Find local maxima
-        for (int i = 1; i < spectrum.Count - 1; i++)
+        // Find local maxima with stricter criteria
+        for (int i = 2; i < spectrum.Count - 2; i++)
         {
             var (freq, mag) = spectrum[i];
-            var (_, prevMag) = spectrum[i - 1];
-            var (_, nextMag) = spectrum[i + 1];
+            var (_, prevMag1) = spectrum[i - 1];
+            var (_, prevMag2) = spectrum[i - 2];
+            var (_, nextMag1) = spectrum[i + 1];
+            var (_, nextMag2) = spectrum[i + 2];
 
-            // Local maximum
-            if (mag > prevMag && mag > nextMag && mag > 0.01)
+            // Require being higher than 2 neighbors on each side
+            // and exceeding a minimum threshold
+            if (mag > prevMag1 && mag > prevMag2 &&
+                mag > nextMag1 && mag > nextMag2 &&
+                mag > 0.1) // Much stricter threshold
             {
-                peaks.Add((freq, mag));
+                // Also require peak to be significantly higher than neighbors
+                double avgNeighbor = (prevMag1 + prevMag2 + nextMag1 + nextMag2) / 4.0;
+                if (mag > avgNeighbor * 1.2) // Peak must be at least 20% higher
+                {
+                    peaks.Add((freq, mag));
+                }
             }
         }
 
@@ -200,7 +214,7 @@ public sealed class SpectralPeakPolyphonicDetector : IPolyphonicPitchDetector
 
     /// <summary>
     /// Filters out harmonics, keeping only fundamental frequencies.
-    /// A peak is considered a harmonic if it's close to an integer multiple of a stronger peak.
+    /// Uses multiple strategies: harmonic series detection, magnitude ratios, and subharmonic checking.
     /// </summary>
     private List<(double frequency, double magnitude)> FilterHarmonics(
         List<(double frequency, double magnitude)> peaks)
@@ -215,24 +229,59 @@ public sealed class SpectralPeakPolyphonicDetector : IPolyphonicPitchDetector
         {
             bool isHarmonic = false;
 
-            // Check if this peak is a harmonic of any existing fundamental
+            // Strategy 1: Check if this peak is a harmonic of any existing fundamental
             foreach (var fundamental in fundamentals)
             {
-                // Check if peak frequency is close to 2x, 3x, 4x, etc. of fundamental
-                for (int harmonic = 2; harmonic <= 8; harmonic++)
+                // Check harmonic series (2x, 3x, 4x, 5x, 6x of fundamental)
+                for (int harmonic = 2; harmonic <= 6; harmonic++)
                 {
                     double expectedFreq = fundamental.frequency * harmonic;
                     double tolerance = expectedFreq * HarmonicTolerance;
 
                     if (Math.Abs(peak.frequency - expectedFreq) < tolerance)
                     {
-                        isHarmonic = true;
-                        break;
+                        // Additional check: harmonics should generally be weaker than fundamentals
+                        // Allow some flexibility, but if peak is much stronger, it might be real
+                        if (peak.magnitude < fundamental.magnitude * 2.0)
+                        {
+                            isHarmonic = true;
+                            break;
+                        }
                     }
                 }
 
                 if (isHarmonic)
                     break;
+            }
+
+            // Strategy 2: Check if any existing fundamental is a harmonic of this peak
+            if (!isHarmonic)
+            {
+                var toRemove = new List<(double frequency, double magnitude)>();
+                foreach (var fundamental in fundamentals)
+                {
+                    for (int harmonic = 2; harmonic <= 6; harmonic++)
+                    {
+                        double expectedFreq = peak.frequency * harmonic;
+                        double tolerance = expectedFreq * HarmonicTolerance;
+
+                        // If an existing "fundamental" is actually a harmonic of this peak
+                        if (Math.Abs(fundamental.frequency - expectedFreq) < tolerance)
+                        {
+                            // If this peak is stronger, remove the harmonic and keep this as fundamental
+                            if (peak.magnitude > fundamental.magnitude * MinHarmonicRatio)
+                            {
+                                toRemove.Add(fundamental);
+                            }
+                        }
+                    }
+                }
+
+                // Remove false fundamentals that are actually harmonics
+                foreach (var item in toRemove)
+                {
+                    fundamentals.Remove(item);
+                }
             }
 
             if (!isHarmonic)

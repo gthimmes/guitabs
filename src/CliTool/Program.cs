@@ -2,6 +2,7 @@
 #nullable enable
 using System.CommandLine;
 using Transcription;
+using Transcription.BasicPitch;
 using AudioDSP;
 using TabEngine;
 using TabEngine.Rendering;
@@ -14,16 +15,38 @@ var formatOpt = new Option<string>("--format", () => "tab", "Output format: 'tab
 var quantizeOpt = new Option<bool>("--quantize", () => true, "Apply rhythm quantization");
 var timeSignatureOpt = new Option<string>("--time-signature", () => "4/4", "Time signature (e.g., 4/4, 3/4, 6/8)");
 var polyphonicOpt = new Option<bool>("--polyphonic", () => false, "Use polyphonic pitch detection (detects chords)");
+var basicPitchOpt = new Option<bool>("--basic-pitch", () => false, "Use Spotify's Basic Pitch ML model (requires Python + basic-pitch)");
+var pythonPathOpt = new Option<string?>("--python", () => null, "Path to Python executable (default: 'python')");
 
 var root = new RootCommand("guitabs - transcribe guitar audio to tabs")
 {
-    input, tuningOpt, useOnsetsOpt, formatOpt, quantizeOpt, timeSignatureOpt, polyphonicOpt
+    input, tuningOpt, useOnsetsOpt, formatOpt, quantizeOpt, timeSignatureOpt, polyphonicOpt, basicPitchOpt, pythonPathOpt
 };
 
-root.SetHandler((string path, string tuningName, bool useOnsets, string format, bool quantize, string timeSignatureStr, bool polyphonic) =>
+root.SetHandler(async (context) =>
 {
+    var path = context.ParseResult.GetValueForArgument(input);
+    var tuningName = context.ParseResult.GetValueForOption(tuningOpt)!;
+    var useOnsets = context.ParseResult.GetValueForOption(useOnsetsOpt);
+    var format = context.ParseResult.GetValueForOption(formatOpt)!;
+    var quantize = context.ParseResult.GetValueForOption(quantizeOpt);
+    var timeSignatureStr = context.ParseResult.GetValueForOption(timeSignatureOpt)!;
+    var polyphonic = context.ParseResult.GetValueForOption(polyphonicOpt);
+    var useBasicPitch = context.ParseResult.GetValueForOption(basicPitchOpt);
+    var pythonPath = context.ParseResult.GetValueForOption(pythonPathOpt);
+
     try
     {
+        // Parse time signature
+        var timeSignature = ParseTimeSignature(timeSignatureStr);
+
+        // Use Basic Pitch if requested
+        if (useBasicPitch)
+        {
+            await RunBasicPitchTranscription(path, tuningName, format, quantize, timeSignature, pythonPath);
+            return;
+        }
+
         // Load audio file using AudioReader
         var reader = new AudioReader();
         Console.Error.WriteLine($"Loading audio file: {path}");
@@ -32,9 +55,6 @@ root.SetHandler((string path, string tuningName, bool useOnsets, string format, 
 
         if (useOnsets)
         {
-            // Parse time signature
-            var timeSignature = ParseTimeSignature(timeSignatureStr);
-
             if (polyphonic)
             {
                 // Polyphonic transcription (chords)
@@ -167,9 +187,135 @@ root.SetHandler((string path, string tuningName, bool useOnsets, string format, 
         Console.Error.WriteLine($"Unexpected error: {ex.Message}");
         Environment.Exit(1);
     }
-}, input, tuningOpt, useOnsetsOpt, formatOpt, quantizeOpt, timeSignatureOpt, polyphonicOpt);
+});
 
 return await root.InvokeAsync(args);
+
+async Task RunBasicPitchTranscription(string path, string tuningName, string format, bool quantize, TimeSignature timeSignature, string? pythonPath)
+{
+    Console.Error.WriteLine("Using Spotify's Basic Pitch for transcription...");
+
+    var options = new BasicPitchOptions
+    {
+        OnsetThreshold = 0.5f,
+        FrameThreshold = 0.3f,
+        MinimumFrequencyHz = 80f,  // Guitar range
+        MaximumFrequencyHz = 1200f,
+        CombineNotesIntoChords = true,
+        ChordTimeWindowSeconds = 0.05
+    };
+
+    var transcriber = new BasicPitchTranscriber(pythonPath, options);
+
+    // Check availability
+    var isAvailable = await transcriber.IsAvailableAsync();
+    if (!isAvailable)
+    {
+        Console.Error.WriteLine("Error: Basic Pitch is not available.");
+        Console.Error.WriteLine("Install it with: pip install basic-pitch");
+        Console.Error.WriteLine("Falling back to built-in detector...");
+
+        // Fall back to built-in detector
+        var reader = new AudioReader();
+        var audioData = reader.Load(path);
+        var onsetDetector = new SpectralFluxOnsetDetector(threshold: 0.35, waitSeconds: 0.08);
+        var polyphonicDetector = new SpectralPeakPolyphonicDetector();
+        var fallbackTranscriber = new Transcriber(new YinPitchDetector(), onsetDetector, polyphonicDetector);
+
+        var chords = fallbackTranscriber.TranscribePolyphonic(audioData.Samples, audioData.SampleRate, Tuning.Standard);
+        var onsets = onsetDetector.Detect(audioData.Samples, audioData.SampleRate);
+
+        if (quantize && chords.Count > 0)
+        {
+            chords = fallbackTranscriber.QuantizeChordRhythm(chords, onsets, timeSignature);
+        }
+
+        if (format == "chords" || format == "notes")
+        {
+            RenderChordsFormat(chords, quantize);
+        }
+        else
+        {
+            var tempoDetector = new OnsetIntervalTempoDetector();
+            var tempo = tempoDetector.DetectTempo(onsets);
+            RenderChordTabFormatEnhanced(chords, tempo, timeSignature);
+        }
+        return;
+    }
+
+    Console.Error.WriteLine($"Transcribing: {path}");
+
+    var result = await transcriber.TranscribeAsync(path, Tuning.Standard);
+
+    if (!result.Success)
+    {
+        Console.Error.WriteLine($"Error: {result.ErrorMessage}");
+        Environment.Exit(1);
+        return;
+    }
+
+    Console.Error.WriteLine($"Detected {result.Notes.Count} notes, {result.Chords.Count} chords");
+    Console.Error.WriteLine($"Duration: {result.DurationSeconds:F2}s");
+
+    // Detect tuning from the notes
+    var allMidiNotes = result.Notes.Select(n => n.MidiNote).Distinct();
+    var tuningDetector = new TuningDetector();
+    var detectedTuning = tuningDetector.Detect(allMidiNotes);
+    Console.Error.WriteLine($"Detected tuning: {detectedTuning} (confidence: {detectedTuning.Confidence:F2})");
+
+    // Apply rhythm quantization if needed
+    IReadOnlyList<DetectedChord> outputChords = result.Chords;
+    IReadOnlyList<DetectedNote> outputNotes = result.Notes;
+    Tempo? detectedTempo = null;
+
+    if (quantize && result.Notes.Count > 0)
+    {
+        Console.Error.WriteLine("Analyzing tempo and quantizing rhythm...");
+
+        // Create onsets from note start times for tempo detection
+        var syntheticOnsets = result.Notes
+            .Select(n => new Onset(n.StartTimeSeconds, n.Confidence))
+            .OrderBy(o => o.TimeSeconds)
+            .ToList();
+
+        var tempoDetector = new OnsetIntervalTempoDetector();
+        detectedTempo = tempoDetector.DetectTempo(syntheticOnsets);
+
+        Console.Error.WriteLine($"Detected tempo: {detectedTempo.Value.Bpm:F1} BPM (confidence: {detectedTempo.Value.Confidence:F2})");
+
+        // Quantize using existing transcriber
+        var dummyTranscriber = new Transcriber(new YinPitchDetector());
+        outputNotes = dummyTranscriber.QuantizeRhythm(result.Notes, syntheticOnsets, timeSignature);
+
+        // Re-group into chords after quantization
+        if (result.Chords.Count > 0)
+        {
+            outputChords = dummyTranscriber.QuantizeChordRhythm(result.Chords, syntheticOnsets, timeSignature);
+        }
+    }
+
+    // Render output
+    if (format == "notes")
+    {
+        RenderNotesFormat(outputNotes, quantize);
+    }
+    else if (format == "chords")
+    {
+        RenderChordsFormat(outputChords, quantize);
+    }
+    else
+    {
+        // Tab format - use chords if available, otherwise notes
+        if (outputChords.Count > 0)
+        {
+            RenderChordTabFormatEnhanced(outputChords, detectedTempo, timeSignature, detectedTuning.Tuning.Name);
+        }
+        else
+        {
+            RenderTabFormatEnhanced(outputNotes, detectedTempo, timeSignature, detectedTuning.Tuning.Name);
+        }
+    }
+}
 
 static TimeSignature ParseTimeSignature(string str)
 {

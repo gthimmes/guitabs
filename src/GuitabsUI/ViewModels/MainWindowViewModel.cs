@@ -40,7 +40,13 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
     private string _tabOutput = "";
 
     [ObservableProperty]
+    private string _alphaTexOutput = "";
+
+    [ObservableProperty]
     private bool _hasTabOutput;
+
+    [ObservableProperty]
+    private bool _useGraphicalView = true;
 
     [ObservableProperty]
     private string _transcriptionInfo = "";
@@ -224,6 +230,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
             if (result.Success)
             {
                 TabOutput = result.TabOutput;
+                AlphaTexOutput = result.AlphaTexOutput;
                 HasTabOutput = true;
                 TranscriptionInfo = $"Notes: {result.NoteCount} | Chords: {result.ChordCount} | " +
                                    $"Duration: {result.DurationSeconds:F1}s | " +
@@ -235,6 +242,7 @@ public partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 StatusMessage = $"Transcription failed: {result.ErrorMessage}";
                 TabOutput = "";
+                AlphaTexOutput = "";
                 HasTabOutput = false;
             }
         }

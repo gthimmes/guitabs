@@ -15,7 +15,9 @@
       "Bash(where.exe:*)",
       "Bash(powershell -Command \"Get-Command ffmpeg -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source\")",
       "Bash(cmd.exe /c \"echo %USERPROFILE%\")",
-      "Bash(cmd.exe /c \"where ffmpeg\")"
+      "Bash(cmd.exe /c \"where ffmpeg\")",
+      "Bash(gh auth:*)",
+      "Bash(cmd.exe /c \"gh auth login --web\")"
     ],
     "deny": [],
     "ask": []

@@ -104,12 +104,15 @@ public class TranscriptionServiceTests
         var result = new TranscriptionResult(
             Success: true,
             TabOutput: "e|--0--|",
+            AlphaTexOutput: "0.1.4",
             ErrorMessage: null,
             NoteCount: 5,
             ChordCount: 2,
             DurationSeconds: 10.5,
             DetectedTuning: TabEngine.Tuning.Standard,
-            TempoDetected: 120.0
+            TempoDetected: 120.0,
+            Notes: Array.Empty<Transcription.DetectedNote>(),
+            Chords: Array.Empty<Transcription.DetectedChord>()
         );
 
         result.Success.Should().BeTrue();

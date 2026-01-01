@@ -1,8 +1,10 @@
 
 #nullable enable
+using System.Linq;
 using TabEngine;
 using TabEngine.Mapping;
 using AudioDSP;
+using Transcription.PitchModulation;
 
 namespace Transcription;
 
@@ -19,8 +21,19 @@ public readonly record struct DetectedNote(
     double? QuantizedStartSeconds = null,
     NoteDuration? QuantizedDuration = null,
     int? Beat = null,
-    int? Measure = null
-);
+    int? Measure = null,
+    PitchModulationInfo? PitchModulation = null
+)
+{
+    /// <summary>Whether this note has pitch bend or vibrato.</summary>
+    public bool HasPitchModulation => PitchModulation.HasValue && PitchModulation.Value.Type != ModulationType.None;
+
+    /// <summary>Bend amount in semitones (0 if no bend).</summary>
+    public float BendSemitones => PitchModulation?.BendSemitones ?? 0;
+
+    /// <summary>Whether this note has vibrato.</summary>
+    public bool HasVibrato => PitchModulation?.Type == ModulationType.Vibrato;
+}
 
 /// <summary>
 /// Represents multiple simultaneous notes (a chord) with timing information.
@@ -491,5 +504,145 @@ public sealed class Transcriber
         }
 
         return quantizedChords;
+    }
+
+    /// <summary>
+    /// Applies Viterbi optimization to a sequence of notes for better playability.
+    /// This re-maps fret positions to minimize hand movement and stretching.
+    /// </summary>
+    public IReadOnlyList<DetectedNote> OptimizeWithViterbi(
+        IReadOnlyList<DetectedNote> notes,
+        Tuning tuning,
+        int capo = 0,
+        int maxFret = 20,
+        ViterbiCostConfig? config = null)
+    {
+        if (notes == null || notes.Count == 0)
+            return notes ?? Array.Empty<DetectedNote>();
+
+        var optimizer = new ViterbiTabOptimizer(tuning, capo, maxFret, config);
+
+        // Extract MIDI pitches
+        var midiPitches = notes.Select(n => n.MidiNote).ToArray();
+
+        // Run Viterbi optimization
+        var optimizedPositions = optimizer.OptimizeNoteSequence(midiPitches);
+
+        // Create new notes with optimized positions
+        var optimizedNotes = new List<DetectedNote>();
+        for (int i = 0; i < notes.Count; i++)
+        {
+            var originalNote = notes[i];
+            var newPosition = optimizedPositions[i];
+
+            // Handle unmappable notes (sentinel value -1)
+            if (newPosition.StringIndex < 0)
+            {
+                // Keep original mapping or mark as unmappable
+                optimizedNotes.Add(originalNote);
+            }
+            else
+            {
+                var optimizedNote = originalNote with
+                {
+                    StringIndex = newPosition.StringIndex,
+                    Fret = newPosition.Fret
+                };
+                optimizedNotes.Add(optimizedNote);
+            }
+        }
+
+        return optimizedNotes;
+    }
+
+    /// <summary>
+    /// Applies Viterbi optimization to a sequence of chords for better playability.
+    /// </summary>
+    public IReadOnlyList<DetectedChord> OptimizeChordsWithViterbi(
+        IReadOnlyList<DetectedChord> chords,
+        Tuning tuning,
+        int capo = 0,
+        int maxFret = 20,
+        ViterbiCostConfig? config = null)
+    {
+        if (chords == null || chords.Count == 0)
+            return chords ?? Array.Empty<DetectedChord>();
+
+        var optimizer = new ViterbiTabOptimizer(tuning, capo, maxFret, config);
+
+        // Extract chord MIDI pitches
+        var chordPitches = chords
+            .Select(c => c.Notes.Select(n => n.MidiNote).ToArray())
+            .ToArray();
+
+        // Run Viterbi optimization on chord sequence
+        var optimizedPositions = optimizer.OptimizeChordSequence(chordPitches);
+
+        // Create new chords with optimized positions
+        var optimizedChords = new List<DetectedChord>();
+        for (int i = 0; i < chords.Count; i++)
+        {
+            var originalChord = chords[i];
+            var newPositions = optimizedPositions[i];
+
+            var optimizedNotes = new List<DetectedNote>();
+            for (int j = 0; j < originalChord.Notes.Count && j < newPositions.Length; j++)
+            {
+                var originalNote = originalChord.Notes[j];
+                var newPosition = newPositions[j];
+
+                if (newPosition.StringIndex >= 0)
+                {
+                    var optimizedNote = originalNote with
+                    {
+                        StringIndex = newPosition.StringIndex,
+                        Fret = newPosition.Fret
+                    };
+                    optimizedNotes.Add(optimizedNote);
+                }
+                else
+                {
+                    optimizedNotes.Add(originalNote);
+                }
+            }
+
+            var optimizedChord = originalChord with
+            {
+                Notes = optimizedNotes
+            };
+            optimizedChords.Add(optimizedChord);
+        }
+
+        return optimizedChords;
+    }
+
+    /// <summary>
+    /// Transcribes with onset detection and automatically applies Viterbi optimization.
+    /// </summary>
+    public IReadOnlyList<DetectedNote> TranscribeWithOnsetsOptimized(
+        float[] mono,
+        int sampleRate,
+        Tuning tuning,
+        int capo = 0,
+        int maxFret = 20,
+        ViterbiCostConfig? config = null)
+    {
+        var notes = TranscribeWithOnsets(mono, sampleRate, tuning, capo, maxFret);
+        return OptimizeWithViterbi(notes, tuning, capo, maxFret, config);
+    }
+
+    /// <summary>
+    /// Transcribes polyphonic audio and automatically applies Viterbi optimization.
+    /// </summary>
+    public IReadOnlyList<DetectedChord> TranscribePolyphonicOptimized(
+        float[] mono,
+        int sampleRate,
+        Tuning tuning,
+        int capo = 0,
+        int maxFret = 20,
+        ViterbiCostConfig? config = null)
+    {
+        var chords = TranscribePolyphonic(mono, sampleRate, tuning, capo, maxFret);
+        return OptimizeChordsWithViterbi(chords, tuning, capo, maxFret, config);
     }
 }

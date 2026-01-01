@@ -58,10 +58,10 @@ root.SetHandler(async (context) =>
             if (polyphonic)
             {
                 // Polyphonic transcription (chords)
-                // Use moderately sensitive onset detection to balance false positives vs missing notes
+                // Use onset parameters tuned for guitar chord detection
                 var onsetDetector = new SpectralFluxOnsetDetector(
-                    threshold: 0.35,     // Balanced threshold (default 0.3, was 0.5)
-                    waitSeconds: 0.08);  // Moderate wait between onsets (default 0.05, was 0.15)
+                    threshold: 0.3,      // Lower threshold to catch note onsets
+                    waitSeconds: 0.1);   // Longer wait to avoid duplicate detections
                 var polyphonicDetector = CreatePolyphonicDetector();
                 var transcriber = new Transcriber(new YinPitchDetector(), onsetDetector, polyphonicDetector);
 

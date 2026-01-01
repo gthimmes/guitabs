@@ -20,5 +20,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\TabEngine\TabEngine.csproj" />
+    <ProjectReference Include="..\..\src\Transcription\Transcription.csproj" />
   </ItemGroup>
 </Project>

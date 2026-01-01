@@ -1,5 +1,6 @@
 #nullable enable
 using TabEngine;
+using Transcription;
 
 namespace GuitabsUI.Services;
 
@@ -9,12 +10,15 @@ namespace GuitabsUI.Services;
 public record TranscriptionResult(
     bool Success,
     string TabOutput,
+    string AlphaTexOutput,
     string? ErrorMessage,
     int NoteCount,
     int ChordCount,
     double DurationSeconds,
     Tuning DetectedTuning,
-    double? TempoDetected
+    double? TempoDetected,
+    IReadOnlyList<DetectedNote> Notes,
+    IReadOnlyList<DetectedChord> Chords
 );
 
 /// <summary>

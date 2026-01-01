@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:GuitabsUI.ViewModels"
+        xmlns:controls="clr-namespace:GuitabsUI.Controls"
         Title="Guitabs - Guitar Tablature Generator"
         Height="700" Width="900"
         MinHeight="500" MinWidth="700"
@@ -178,19 +179,41 @@
                     <!-- Tab Header -->
                     <Grid Grid.Row="0" Margin="0,0,0,8">
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
-                        <TextBlock Text="TABLATURE OUTPUT" FontWeight="Bold" FontSize="14"/>
+                        <TextBlock Text="TABLATURE OUTPUT" FontWeight="Bold" FontSize="14"
+                                   VerticalAlignment="Center"/>
 
-                        <Button Grid.Column="1" Content="Save Tab"
+                        <!-- View Toggle -->
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center"
+                                    Visibility="{Binding HasTabOutput, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <RadioButton Content="Graphical" GroupName="ViewMode"
+                                         IsChecked="{Binding UseGraphicalView}"
+                                         Margin="16,0"/>
+                            <RadioButton Content="Text" GroupName="ViewMode"
+                                         IsChecked="{Binding UseGraphicalView, Converter={StaticResource InvertBoolConverter}}"
+                                         Margin="16,0"/>
+                        </StackPanel>
+
+                        <Button Grid.Column="2" Content="Save Tab"
                                 Command="{Binding SaveTabCommand}"
                                 Style="{StaticResource PrimaryButton}"
                                 Visibility="{Binding HasTabOutput, Converter={StaticResource BoolToVisibilityConverter}}"/>
                     </Grid>
 
-                    <!-- Tab Content -->
+                    <!-- Graphical Tab View (AlphaTab) -->
+                    <ScrollViewer Grid.Row="1"
+                                  HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollBarVisibility="Auto"
+                                  Visibility="{Binding UseGraphicalView, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <controls:AlphaTabControl AlphaTex="{Binding AlphaTexOutput}"
+                                                  Background="{StaticResource BackgroundBrush}"/>
+                    </ScrollViewer>
+
+                    <!-- Text Tab View -->
                     <TextBox Grid.Row="1"
                              Text="{Binding TabOutput, Mode=OneWay}"
                              IsReadOnly="True"
@@ -200,7 +223,8 @@
                              HorizontalScrollBarVisibility="Auto"
                              VerticalScrollBarVisibility="Auto"
                              Background="{StaticResource BackgroundBrush}"
-                             BorderThickness="0"/>
+                             BorderThickness="0"
+                             Visibility="{Binding UseGraphicalView, Converter={StaticResource InvertBoolToVisibilityConverter}}"/>
 
                     <!-- Transcription Info -->
                     <TextBlock Grid.Row="2"

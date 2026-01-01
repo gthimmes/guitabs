@@ -44,12 +44,15 @@ public sealed class TranscriptionService : ITranscriptionService
             return new TranscriptionResult(
                 Success: false,
                 TabOutput: "",
+                AlphaTexOutput: "",
                 ErrorMessage: ex.Message,
                 NoteCount: 0,
                 ChordCount: 0,
                 DurationSeconds: 0,
                 DetectedTuning: Tuning.Standard,
-                TempoDetected: null
+                TempoDetected: null,
+                Notes: Array.Empty<DetectedNote>(),
+                Chords: Array.Empty<DetectedChord>()
             );
         }
     }
@@ -138,16 +141,20 @@ public sealed class TranscriptionService : ITranscriptionService
         // Render output
         progress?.Report("Rendering tablature...");
         string tabOutput = RenderOutput(outputNotes, outputChords, options, timeSignature, tempo, detectedTuning.Tuning);
+        string alphaTexOutput = AlphaTexConverter.Convert(outputNotes, outputChords, detectedTuning.Tuning, tempo, timeSignature);
 
         return new TranscriptionResult(
             Success: true,
             TabOutput: tabOutput,
+            AlphaTexOutput: alphaTexOutput,
             ErrorMessage: null,
             NoteCount: result.Notes.Count,
             ChordCount: result.Chords.Count,
             DurationSeconds: result.DurationSeconds,
             DetectedTuning: detectedTuning.Tuning,
-            TempoDetected: tempo
+            TempoDetected: tempo,
+            Notes: outputNotes,
+            Chords: outputChords
         );
     }
 
@@ -225,16 +232,20 @@ public sealed class TranscriptionService : ITranscriptionService
         // Render output
         progress?.Report("Rendering tablature...");
         string tabOutput = RenderOutput(notes, chords, options, timeSignature, tempo, detectedTuning.Tuning);
+        string alphaTexOutput = AlphaTexConverter.Convert(notes, chords, detectedTuning.Tuning, tempo, timeSignature);
 
         return new TranscriptionResult(
             Success: true,
             TabOutput: tabOutput,
+            AlphaTexOutput: alphaTexOutput,
             ErrorMessage: null,
             NoteCount: notes.Count,
             ChordCount: chords.Count,
             DurationSeconds: duration,
             DetectedTuning: detectedTuning.Tuning,
-            TempoDetected: tempo
+            TempoDetected: tempo,
+            Notes: notes,
+            Chords: chords
         );
     }
 

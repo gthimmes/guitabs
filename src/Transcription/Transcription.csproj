@@ -3,6 +3,9 @@
     <ProjectReference Include="..\TabEngine\TabEngine.csproj" />
     <ProjectReference Include="..\AudioDSP\AudioDSP.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.23.2" />
+  </ItemGroup>
   <PropertyGroup>
     <TargetFramework>net9.0</TargetFramework>
     <Nullable>enable</Nullable>

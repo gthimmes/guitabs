@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dotnet --version:*)",
+      "Bash(dotnet restore:*)",
+      "Bash(dotnet build:*)",
+      "Bash(dotnet test)",
+      "Bash(dotnet test:*)",
+      "Bash(dotnet add:*)",
+      "Bash(ffmpeg:*)",
+      "Bash(dotnet run:*)",
+      "Bash(dotnet list:*)",
+      "Bash(dir \"C:\\xdev\\guitabs-starter\\guitabs\\src\" /s /b *.cs)",
+      "Bash(winget:*)",
+      "Bash(where.exe:*)",
+      "Bash(powershell -Command \"Get-Command ffmpeg -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source\")",
+      "Bash(cmd.exe /c \"echo %USERPROFILE%\")",
+      "Bash(cmd.exe /c \"where ffmpeg\")",
+      "Bash(gh auth:*)",
+      "Bash(cmd.exe /c \"gh auth login --web\")"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
